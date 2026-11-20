@@ -98,9 +98,12 @@ class MultiStoreManager:
         store = self.get_store(store_id)
         if not store:
             return ShopifyClient()
+        token = store.access_token
+        if not token and config.shopify_shop_url.rstrip("/") == store.shop_url.rstrip("/"):
+            token = config.shopify_access_token
         return ShopifyClient(
             shop_url=store.shop_url,
-            access_token=store.access_token or config.shopify_access_token,
+            access_token=token,
         )
 
 

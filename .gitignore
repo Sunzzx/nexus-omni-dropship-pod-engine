@@ -8,3 +8,4 @@ __pycache__/
 dist/
 uv.lock
 data/*.db*
+nexus_config.json

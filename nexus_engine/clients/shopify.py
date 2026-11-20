@@ -122,9 +122,29 @@ class ShopifyClient:
         }
         return self._request("POST", "webhooks.json", payload)
 
+    def _get_default_blog_id(self) -> str:
+        """Retrieves or creates the primary blog ID for articles."""
+        if hasattr(self, "_cached_blog_id") and self._cached_blog_id:
+            return self._cached_blog_id
+        if self.simulation:
+            return "sim_blog_123"
+        try:
+            res = self._request("GET", "blogs.json")
+            blogs = res.get("blogs", [])
+            if blogs:
+                self._cached_blog_id = str(blogs[0]["id"])
+                return self._cached_blog_id
+            # Create a default blog if none exists
+            create_res = self._request("POST", "blogs.json", {"blog": {"title": "News"}})
+            self._cached_blog_id = str(create_res.get("blog", {}).get("id", "default"))
+            return self._cached_blog_id
+        except Exception as e:
+            logger.warning("Could not auto-fetch blog ID: %s", e)
+            return "default"
+
     def publish_blog_article(self, title: str, body_html: str, tags: List[str], author: str = "Nexus Editorial Team", blog_id: Optional[str] = None, handle: Optional[str] = None) -> Dict[str, Any]:
         """Publishes an automated Programmatic SEO blog article to the Shopify store blog."""
-        bid = blog_id or "default"
+        bid = blog_id or self._get_default_blog_id()
         payload = {
             "article": {
                 "title": title,
