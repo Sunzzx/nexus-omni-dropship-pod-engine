@@ -9,7 +9,7 @@ import datetime
 import logging
 from typing import Any, Dict, List
 
-from nexus_engine.clients.cj_dropshipping import CJDropshippingClient
+from nexus_engine.clients.cj_dropshipping import CJDropshippingClient, CJTrackingUnavailable
 from nexus_engine.clients.printify import PrintifyClient
 from nexus_engine.clients.shopify import ShopifyClient
 from nexus_engine.core.database import db
@@ -30,6 +30,7 @@ class FulfillmentTracker:
         logger.info("Found %d active fulfillments awaiting tracking numbers.", len(active))
 
         updated_count = 0
+        skipped_unavailable = 0
         now = datetime.datetime.now(datetime.timezone.utc).isoformat()
 
         for rec in active:
@@ -39,8 +40,25 @@ class FulfillmentTracker:
                 tracking_url = None
 
                 if rec.supplier_type == SupplierType.CJ_DROPSHIPPING:
-                    # Query CJ Dropshipping
-                    details = self.cj_client.get_order_tracking(rec.supplier_order_id)
+                    # Query CJ Dropshipping — empty details means tracking not ready yet.
+                    try:
+                        details = self.cj_client.get_order_tracking(rec.supplier_order_id)
+                    except CJTrackingUnavailable as exc:
+                        skipped_unavailable += 1
+                        logger.debug(
+                            "CJ tracking not ready for fulfillment %s (HTTP %s)",
+                            rec.fulfillment_id,
+                            exc.status_code,
+                        )
+                        continue
+                    if not details:
+                        skipped_unavailable += 1
+                        logger.debug(
+                            "CJ tracking empty for fulfillment %s (order %s) — will retry later",
+                            rec.fulfillment_id,
+                            rec.supplier_order_id,
+                        )
+                        continue
                     tracking_number = details.get("trackingNumber")
                     carrier = details.get("logisticName", "CJ Packet")
                     tracking_url = details.get("trackingUrl")
@@ -82,6 +100,7 @@ class FulfillmentTracker:
         return {
             "total_checked": len(active),
             "updated_to_shipped": updated_count,
+            "skipped_unavailable": skipped_unavailable,
             "timestamp": now,
         }
 

@@ -17,6 +17,18 @@ logger = logging.getLogger("nexus.cj")
 
 CJ_BASE_URL = "https://developers.cjdropshipping.com/api2.0/v1"
 
+# HTTP statuses where CJ tracking is not available yet / endpoint rejected the query.
+# These are expected during pre-ship polling and must not spam ERROR logs.
+_SOFT_TRACKING_HTTP = frozenset({404, 406, 409, 422})
+
+
+class CJTrackingUnavailable(RuntimeError):
+    """Raised when CJ cannot return tracking (not yet shipped, bad id, or soft 4xx)."""
+
+    def __init__(self, message: str, *, status_code: Optional[int] = None):
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class CJDropshippingClient:
     def __init__(self, api_key: Optional[str] = None, email: Optional[str] = None):
@@ -54,9 +66,23 @@ class CJDropshippingClient:
                     raise RuntimeError(f"CJ API Error: {res.get('message')}")
                 return res.get("data", res)
         except urllib.error.HTTPError as e:
-            err = e.read().decode("utf-8")
+            err = e.read().decode("utf-8", errors="replace")
+            if e.code in _SOFT_TRACKING_HTTP and "getOrderDetail" in endpoint:
+                # Tracking not ready / order not found — expected during poll loops.
+                logger.info(
+                    "CJ tracking unavailable (HTTP %s) for %s: %s",
+                    e.code,
+                    endpoint,
+                    err[:200],
+                )
+                raise CJTrackingUnavailable(
+                    f"CJ tracking unavailable (HTTP {e.code}): {err[:200]}",
+                    status_code=e.code,
+                ) from e
             logger.error("CJ API HTTPError %s: %s", e.code, err)
-            raise RuntimeError(f"CJ HTTPError: {err}")
+            raise RuntimeError(f"CJ HTTPError {e.code}: {err}") from e
+        except CJTrackingUnavailable:
+            raise
         except Exception as e:
             logger.error("CJ API Exception: %s", e)
             raise
@@ -112,9 +138,22 @@ class CJDropshippingClient:
         return res
 
     def get_order_tracking(self, cj_order_id: str) -> Dict[str, Any]:
-        """Retrieves tracking number, carrier name, and latest checkpoint."""
+        """Retrieves tracking number, carrier name, and latest checkpoint.
+
+        Returns an empty dict when CJ reports tracking is unavailable (HTTP 404/406/etc)
+        so callers can soft-skip without treating it as a hard failure.
+        """
         params = {"orderId": cj_order_id}
-        return self._request("GET", "shopping/order/getOrderDetail", params=params)
+        try:
+            return self._request("GET", "shopping/order/getOrderDetail", params=params)
+        except CJTrackingUnavailable as exc:
+            logger.debug(
+                "No CJ tracking yet for order %s (status=%s): %s",
+                cj_order_id,
+                exc.status_code,
+                exc,
+            )
+            return {}
 
     # ---------------- Simulation Mocking ----------------
 
