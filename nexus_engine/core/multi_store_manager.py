@@ -24,41 +24,40 @@ class MultiStoreManager:
         self.ensure_default_stores()
 
     def ensure_default_stores(self) -> None:
-        """Seeds default multi-niche storefront network if empty."""
-        stores = db.list_stores()
-        if not stores:
-            default_stores = [
-                StoreConfig(
-                    store_id="store-streetwear-01",
-                    name="Atelier Quant Streetwear",
-                    platform=PlatformType.SHOPIFY,
-                    shop_url="https://atelier-quant.myshopify.com",
-                    target_niche="Quant & Cyberpunk Developer Streetwear",
-                    currency="USD",
-                    is_active=True,
-                ),
-                StoreConfig(
-                    store_id="store-desktech-02",
-                    name="Lumina Ergonomic Tech & EDC",
-                    platform=PlatformType.SHOPIFY,
-                    shop_url="https://lumina-desktech.myshopify.com",
-                    target_niche="Ergonomic Desk Tech & Ambient Workspace",
-                    currency="USD",
-                    is_active=True,
-                ),
-                StoreConfig(
-                    store_id="store-decor-03",
-                    name="Khora Geometric Wall Decor",
-                    platform=PlatformType.SHOPIFY,
-                    shop_url="https://khora-decor.myshopify.com",
-                    target_niche="Minimalist Mathematical & Geometric Wall Decor",
-                    currency="USD",
-                    is_active=True,
-                ),
-            ]
-            for s in default_stores:
-                db.save_store(s)
-            logger.info("Initialized default 3-store niche network.")
+        """Idempotently seed every missing default storefront, even in a populated registry."""
+        default_stores = [
+            StoreConfig(
+                store_id="store-streetwear-01",
+                name="Atelier Quant Streetwear",
+                platform=PlatformType.SHOPIFY,
+                shop_url="https://atelier-quant.myshopify.com",
+                target_niche="Quant & Cyberpunk Developer Streetwear",
+                currency="USD",
+                is_active=True,
+            ),
+            StoreConfig(
+                store_id="store-desktech-02",
+                name="Lumina Ergonomic Tech & EDC",
+                platform=PlatformType.SHOPIFY,
+                shop_url="https://lumina-desktech.myshopify.com",
+                target_niche="Ergonomic Desk Tech & Ambient Workspace",
+                currency="USD",
+                is_active=True,
+            ),
+            StoreConfig(
+                store_id="store-decor-03",
+                name="Khora Geometric Wall Decor",
+                platform=PlatformType.SHOPIFY,
+                shop_url="https://khora-decor.myshopify.com",
+                target_niche="Minimalist Mathematical & Geometric Wall Decor",
+                currency="USD",
+                is_active=True,
+            ),
+        ]
+        existing_ids = {store.store_id for store in db.list_stores()}
+        for store in default_stores:
+            if store.store_id not in existing_ids:
+                db.save_store(store)
 
     def register_store(
         self,

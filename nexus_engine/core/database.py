@@ -209,12 +209,9 @@ class NexusDatabase:
 
     def list_stores(self, active_only: bool = False) -> List[StoreConfig]:
         with self._get_conn() as conn:
-            q = "SELECT data_json FROM stores"
-            if active_only:
-                q += " WHERE is_active = 1"
-            q += " ORDER BY created_at ASC"
-            rows = conn.execute(q).fetchall()
-            return [StoreConfig.model_validate_json(r["data_json"]) for r in rows]
+            rows = conn.execute("SELECT data_json FROM stores ORDER BY created_at ASC").fetchall()
+            stores = [StoreConfig.model_validate_json(row["data_json"]) for row in rows]
+            return [store for store in stores if store.is_active] if active_only else stores
 
     # ---------------- Product Operations ----------------
 
