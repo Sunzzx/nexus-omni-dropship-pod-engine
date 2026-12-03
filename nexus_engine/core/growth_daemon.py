@@ -102,9 +102,12 @@ class GrowthDaemon:
             outreach_created += 1
 
             # Provision dynamic discount on store
-            client = multi_store_manager.get_client_for_store(s.store_id)
-            client.create_discount_code(f"VIP{s.name[:3].upper()}15", percentage_off=15.0)
-            discounts_created += 1
+            try:
+                client = multi_store_manager.get_client_for_store(s.store_id)
+                client.create_discount_code(f"VIP{s.name[:3].replace(' ', '').upper()}15", percentage_off=15.0)
+                discounts_created += 1
+            except Exception as e:
+                logger.warning("Skipping discount provisioning for store %s: %s", s.store_id, e)
 
         logger.info("✓ Influencer Outreach: %d campaigns provisioned with 20%% affiliate rev-share", outreach_created)
 
